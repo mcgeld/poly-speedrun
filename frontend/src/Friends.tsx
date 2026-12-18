@@ -5,6 +5,7 @@ import {
   copyPending,
   copyText,
   createInviteLink,
+  inviteMessage,
   getUser,
   MAX_NAME,
   readInvite,
@@ -271,7 +272,7 @@ function InviteBox({ hasFriends }: { hasFriends: boolean }) {
     setMyName(myName)
     setEditingName(false)
     setStatus('working')
-    const pending = createInviteLink(myName)
+    const pending = createInviteLink(myName).then(inviteMessage)
     const copied = copyPending(pending)
     try {
       setLink(await pending)
@@ -313,12 +314,12 @@ function InviteBox({ hasFriends }: { hasFriends: boolean }) {
       </button>
       {status === 'copied' && (
         <p className="invite-done" role="status">
-          ✓ Link copied. Paste it to your friend. It works once and expires in 7 days.
+          ✓ Invite copied. Paste it into a message to one friend. The link works once and expires in 7 days.
         </p>
       )}
       {status === 'manual' && (
         <p className="invite-done" role="status">
-          Copy this link and send it to your friend. It works once and expires in 7 days.
+          Copy this invite and send it to one friend. The link works once and expires in 7 days.
         </p>
       )}
       {(status === 'copied' || status === 'manual') && (

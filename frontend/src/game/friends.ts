@@ -172,6 +172,10 @@ export async function syncFriends(): Promise<FriendsSync> {
   return { friends, results, news }
 }
 
+/** What gets copied: a short note to the friend, then the link (pasted into any chat or email). */
+export const inviteMessage = (link: string) =>
+  `Race me on Poly Speedrun! Tap to add me as a friend and compare our daily times:\n${link}`
+
 export async function createInviteLink(myName: string): Promise<string> {
   const { token } = await api<{ token: string }>('invites', { body: { user_id: getUser().id, name: myName } })
   return `${location.origin}/?invite=${encodeURIComponent(token)}`

@@ -1107,7 +1107,8 @@ input:focus-visible {
   background: #fff;
   color: var(--ink);
   text-align: left;
-  word-break: break-all;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
   cursor: pointer;
 }
 
