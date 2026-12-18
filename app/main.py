@@ -9,9 +9,11 @@ from __future__ import annotations
 from fastapi import FastAPI
 
 from app.config import get_settings
+from app.friends import router as friends_router
 
 settings = get_settings()
 app = FastAPI(title="Poly Speedrun API")
+app.include_router(friends_router)
 
 
 @app.get("/api/health")

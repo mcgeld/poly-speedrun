@@ -22,6 +22,18 @@ Starts the FastAPI backend on port 8043 (auto-reload, second window) and the Vit
 - API: `app/main.py`. Every route must start with `/api/`. Keep `/api/health`: deploys check it.
 - Persistent files (SQLite, uploads): `data/` (`DATA_DIR`). Deploys never overwrite it.
 
+## Friends
+
+No accounts. Each device makes a random secret id on first visit (`frontend/src/game/friends.ts`,
+localStorage); the server only keeps `pid = sha256(secret)[:32]`, which is what friends know each
+other by, so a friend can read your result but never post one as you. The friend list and nicknames
+live only in the browser.
+
+- `app/friends.py`, SQLite at `data/friends.db`: `results` (one row per player, replaced on each
+  daily), `invites` (one-time links, 7 days) and `acceptances` (tells the inviter who accepted, with
+  the name they gave; deleted once the inviter's app acknowledges it).
+- Invite links are `/?invite=<token>`; the page and accept card are in `frontend/src/Friends.tsx`.
+
 ## Deploy
 
 ```powershell

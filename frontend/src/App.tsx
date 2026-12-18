@@ -15,6 +15,8 @@ import {
   saveStats,
   type Stats,
 } from './game/stats'
+import { copyText, loadFriends, loadNews, saveFriends, saveNews, submitResult, syncFriends, todayStandings, type Friend, type FriendResult, type FriendSort } from './game/friends'
+import { AcceptInvite, FriendsPage } from './Friends'
 
 type Mode = 'daily' | 'practice'
 
@@ -48,23 +50,6 @@ interface PracticeResult {
   seed: string
   splits: number[]
   total: number
-}
-
-async function copyText(text: string) {
-  try {
-    await navigator.clipboard.writeText(text)
-    return true
-  } catch {
-    const ta = document.createElement('textarea')
-    ta.value = text
-    ta.style.position = 'fixed'
-    ta.style.opacity = '0'
-    document.body.appendChild(ta)
-    ta.select()
-    const ok = document.execCommand('copy')
-    ta.remove()
-    return ok
-  }
 }
 
 /**
@@ -113,21 +98,94 @@ export default function App() {
   const [seedCopied, setSeedCopied] = useState(false)
   const seedCopiedTimer = useRef(0)
   const [litPulse, setLitPulse] = useState(0)
+  const [friends, setFriends] = useState<Friend[]>(loadFriends)
+  const [friendResults, setFriendResults] = useState<Record<string, FriendResult>>({})
+  const [friendsLoaded, setFriendsLoaded] = useState(false)
+  const [friendsLoading, setFriendsLoading] = useState(false)
+  const [friendsError, setFriendsError] = useState('')
+  const [news, setNews] = useState<string[]>(loadNews)
+  const [friendsOpen, setFriendsOpen] = useState(false)
+  // "X accepted your invite" names shown on the open friends page; they count as seen once shown.
+  const [pageNews, setPageNews] = useState<string[]>([])
+  const friendsOpenRef = useRef(false)
+  const [friendSort, setFriendSort] = useState<FriendSort>('time')
+  const [inviteToken, setInviteToken] = useState(() => new URLSearchParams(location.search).get('invite'))
 
   const hostRef = useRef<HTMLDivElement>(null)
   const engineRef = useRef<Engine | null>(null)
   const timeRef = useRef<HTMLSpanElement>(null)
   // Latest values for engine callbacks and timers, which outlive a single render.
-  const live = useRef({ mode, puzzle, stats, practiceSeed, runPuzzle: puzzle, phase: 'ready' })
+  const live = useRef({ mode, puzzle, stats, practiceSeed, runPuzzle: puzzle, phase: 'ready', overlay: false })
   useEffect(() => {
     live.current.mode = mode
     live.current.puzzle = puzzle
     live.current.stats = stats
     live.current.practiceSeed = practiceSeed
     live.current.phase = state?.phase ?? 'ready'
+    live.current.overlay = friendsOpen || !!inviteToken
   })
 
   const today = completedToday(stats, puzzle)
+
+  /** Fetches friends' latest results (and picks up anyone who accepted an invite). */
+  const refreshFriends = useCallback(async () => {
+    setFriendsLoading(true)
+    try {
+      const sync = await syncFriends()
+      setFriends(sync.friends)
+      setFriendResults(sync.results)
+      if (friendsOpenRef.current && sync.news.length) {
+        setPageNews((shown) => [...shown, ...sync.news])
+        saveNews([])
+        setNews([])
+      } else {
+        setNews(sync.news)
+      }
+      setFriendsError('')
+      setFriendsLoaded(true)
+    } catch (e) {
+      setFriendsError((e as Error).message)
+    } finally {
+      setFriendsLoading(false)
+    }
+  }, [])
+
+  /** Sends today's result if it hasn't reached the server yet, then refreshes friends. */
+  const submitAndRefresh = useCallback(async (s: Stats) => {
+    await submitResult(s).catch(() => {
+      /* offline: retried on the next visit */
+    })
+    await refreshFriends()
+  }, [refreshFriends])
+
+  useEffect(() => {
+    submitAndRefresh(live.current.stats)
+  }, [submitAndRefresh])
+
+  const openFriends = (sort: FriendSort = friendSort) => {
+    setFriendSort(sort)
+    setFriendsOpen(true)
+    friendsOpenRef.current = true
+    setPageNews(news)
+    saveNews([])
+    setNews([])
+    refreshFriends()
+  }
+  const closeFriends = () => {
+    setFriendsOpen(false)
+    friendsOpenRef.current = false
+    setPageNews([])
+  }
+  const renameFriend = (pid: string, name: string) => {
+    const next = friends.map((f) => (f.pid === pid ? { ...f, name } : f))
+    saveFriends(next)
+    setFriends(next)
+  }
+  const removeFriend = (pid: string) => {
+    const next = friends.filter((f) => f.pid !== pid)
+    saveFriends(next)
+    setFriends(next)
+  }
 
   /** Load the run for a mode: today's daily (locked if already completed) or a practice seed. */
   const loadRun = useCallback((m: Mode, seed: string, puzzleNo: number) => {
@@ -166,10 +224,11 @@ export default function App() {
       live.current.stats = next
       setStats(next)
       setLitPulse((n) => n + 1)
+      submitAndRefresh(next)
     }
     setShareStatus(null)
     setStatsOpen(true)
-  }, [setPracticeResult, setStats, setLitPulse, setShareStatus, setStatsOpen])
+  }, [setPracticeResult, setStats, setLitPulse, setShareStatus, setStatsOpen, submitAndRefresh])
 
   useEffect(() => {
     const engine = new Engine(hostRef.current!, {
@@ -249,11 +308,14 @@ export default function App() {
     const onKey = (e: KeyboardEvent) => {
       if (e.target instanceof HTMLInputElement) return
       if (e.key === 'Escape') {
+        setFriendsOpen(false)
+        friendsOpenRef.current = false
+        setPageNews([])
         setSeedOpen(false)
         setStatsOpen(false)
       }
       // Restart is a practice-only control: the daily has one official attempt.
-      if ((e.key === 'r' || e.key === 'R') && live.current.mode === 'practice') {
+      if ((e.key === 'r' || e.key === 'R') && live.current.mode === 'practice' && !live.current.overlay) {
         loadRun('practice', live.current.practiceSeed, live.current.puzzle)
       }
     }
@@ -312,6 +374,8 @@ export default function App() {
   const phase = state?.phase ?? 'ready'
   const untilNext = countdown(msUntilNextPuzzle(now))
   const dailyLocked = mode === 'daily' && !!today
+  const standings = today && friends.length ? todayStandings(today, stats.currentStreak, friends, friendResults, puzzle) : []
+  const myStanding = standings.find((r) => r.pid === null)
 
   const statGrid = (
     <dl className="stat-grid">
@@ -355,6 +419,20 @@ export default function App() {
               🔥
             </span>
             <span className="mono">{stats.currentStreak}</span>
+          </button>
+          <button
+            className="friends-btn"
+            onClick={() => openFriends()}
+            title={news.length ? 'Someone accepted your invite' : 'Friends'}
+            aria-label={news.length ? 'Friends: new friend added' : 'Friends'}
+          >
+            <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
+              <circle cx="9" cy="8" r="3.2" fill="none" stroke="currentColor" strokeWidth="1.8" />
+              <path d="M3 19c.6-3.3 3-5 6-5s5.4 1.7 6 5" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
+              <circle cx="16.5" cy="9" r="2.5" fill="none" stroke="currentColor" strokeWidth="1.6" />
+              <path d="M17 14.2c2.2.3 3.6 1.8 4 4.3" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
+            </svg>
+            {news.length > 0 && <span className="dot" />}
           </button>
         </div>
 
@@ -517,6 +595,21 @@ export default function App() {
                     <span className="label">Daily · {puzzleDateLabel(puzzle)}</span>
                     {today.isNewPB && <span className="badge">NEW PB!</span>}
                   </div>
+                  {friends.length > 0 && (
+                    <button className="rank-stamp" onClick={() => openFriends('time')} aria-label="See friends' rankings">
+                      {myStanding && friendsLoaded ? (
+                        <>
+                          <span className="stamp-rank mono">#{myStanding.rank}</span>
+                          <span className="stamp-of">
+                            {standings.length === 1 ? 'first today!' : `of ${standings.length} today`}
+                          </span>
+                        </>
+                      ) : (
+                        <span className="stamp-of">{friendsError ? 'Friends' : 'Ranking…'}</span>
+                      )}
+                      <span className="stamp-cta">Friend rankings →</span>
+                    </button>
+                  )}
                   <div className="total mono">{secs(today.totalMs)}s</div>
                   <ol className="splits">
                     {today.splitsMs.map((s, i) => (
@@ -555,6 +648,11 @@ export default function App() {
                   </button>
                 )}
               </div>
+              {today && friends.length === 0 && (
+                <button className="btn link" onClick={() => openFriends()}>
+                  Race your friends →
+                </button>
+              )}
             </div>
           </div>
         )}
@@ -617,7 +715,45 @@ export default function App() {
             </div>
           </div>
         )}
+        {friendsOpen && (
+          <FriendsPage
+            puzzle={puzzle}
+            today={today}
+            myStreak={stats.currentStreak}
+            friends={friends}
+            results={friendResults}
+            loading={friendsLoading}
+            error={friendsError}
+            news={pageNews}
+            sort={friendSort}
+            onSort={setFriendSort}
+            onRename={renameFriend}
+            onRemove={removeFriend}
+            onPlay={() => {
+              closeFriends()
+              goDaily()
+              setStatsOpen(false)
+            }}
+            onClose={closeFriends}
+          />
+        )}
       </main>
+
+      {inviteToken && (
+        <AcceptInvite
+          token={inviteToken}
+          onDone={(added) => {
+            const url = new URL(location.href)
+            url.searchParams.delete('invite')
+            history.replaceState(null, '', url)
+            setInviteToken(null)
+            if (added) {
+              setFriends(added)
+              openFriends('time')
+            }
+          }}
+        />
+      )}
     </div>
   )
 }
