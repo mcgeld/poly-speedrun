@@ -1,0 +1,5 @@
+# Backend packages: installed in .venv locally and on the Pi by every deploy.
+fastapi>=0.110,<1
+uvicorn>=0.29,<1
+pydantic>=2.7,<3
+pydantic-settings>=2.3,<3

@@ -1,0 +1,8 @@
+# Code deploys to Linux (Raspberry Pi): keep LF everywhere so shell scripts,
+# systemd units and nginx configs never pick up CRLF from a Windows checkout.
+* text=auto eol=lf
+*.ps1 text eol=crlf
+*.png binary
+*.ico binary
+*.jpg binary
+*.webp binary

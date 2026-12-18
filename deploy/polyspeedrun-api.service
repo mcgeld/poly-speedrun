@@ -1,0 +1,29 @@
+# Poly Speedrun backend (FastAPI / uvicorn). Installed and restarted by deploy/pi_setup.sh.
+# Logs:  journalctl -u polyspeedrun-api -f
+
+[Unit]
+Description=Poly Speedrun API (FastAPI / uvicorn)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=__PI_USER__
+Group=www-data
+WorkingDirectory=/var/www/websites/polyspeedrun
+EnvironmentFile=/var/www/websites/polyspeedrun/.env
+ExecStart=/var/www/websites/polyspeedrun/.venv/bin/uvicorn app.main:app --host 127.0.0.1 --port 8043 --workers 1
+Restart=always
+RestartSec=3
+
+# Files the app creates stay group-readable for www-data (nginx).
+UMask=0002
+
+# Light hardening; the app only writes under its own data/ directory.
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=full
+ProtectHome=true
+
+[Install]
+WantedBy=multi-user.target
