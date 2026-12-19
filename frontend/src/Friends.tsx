@@ -41,6 +41,9 @@ interface PageProps {
   onRemove: (pid: string) => void
   onPlay: () => void
   onClose: () => void
+  onRefresh: () => void
+  /** Opens the accept card for an invite pasted into the page. */
+  onInvite: (token: string) => void
 }
 
 export function FriendsPage(p: PageProps) {
@@ -58,7 +61,21 @@ export function FriendsPage(p: PageProps) {
             ← Back
           </button>
           <h2>Friends</h2>
-          <span className="label">{puzzleDateLabel(p.puzzle)}</span>
+          <div className="friends-top-end">
+            <span className="label">{puzzleDateLabel(p.puzzle)}</span>
+            <button
+              className={`btn ghost refresh${p.loading ? ' spinning' : ''}`}
+              onClick={p.onRefresh}
+              disabled={p.loading}
+              title="Refresh"
+              aria-label={p.loading ? 'Refreshing' : 'Refresh friends'}
+            >
+              <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true">
+                <path d="M20 12a8 8 0 1 1-2.34-5.66" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
+                <path d="M20 4v4.5h-4.5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+              </svg>
+            </button>
+          </div>
         </div>
 
         {p.news.length > 0 && (
@@ -166,6 +183,7 @@ export function FriendsPage(p: PageProps) {
         )}
 
         <InviteBox hasFriends={p.friends.length > 0} />
+        <PasteInvite onInvite={p.onInvite} />
       </div>
     </section>
   )
@@ -333,6 +351,66 @@ function InviteBox({ hasFriends }: { hasFriends: boolean }) {
   )
 }
 
+/** The invite token in a pasted invite link (or a bare token), or null if there isn't one. */
+function inviteToken(text: string): string | null {
+  const t = text.trim()
+  const fromLink = t.match(/[?&]invite=([^&#\s]+)/)
+  if (fromLink) {
+    try {
+      return decodeURIComponent(fromLink[1])
+    } catch {
+      return null
+    }
+  }
+  return /^[\w-]{8,}$/.test(t) ? t : null
+}
+
+/**
+ * Accepting an invite by pasting its link. An app added to the iPhone Home Screen keeps its own
+ * friends list, apart from the browser that invite links open in, so this is its way in.
+ */
+function PasteInvite({ onInvite }: { onInvite: (token: string) => void }) {
+  const [text, setText] = useState('')
+  const [bad, setBad] = useState(false)
+  const submit = (e: React.FormEvent) => {
+    e.preventDefault()
+    const token = inviteToken(text)
+    setBad(!token)
+    if (!token) return
+    setText('')
+    onInvite(token)
+  }
+  return (
+    <form className="paste-invite" onSubmit={submit}>
+      <label className="label" htmlFor="paste-invite">
+        Got an invite link? Paste it here
+      </label>
+      <div className="row">
+        <input
+          id="paste-invite"
+          value={text}
+          placeholder="https://polyspeedrun.com/?invite=…"
+          autoComplete="off"
+          onChange={(e) => {
+            setText(e.target.value)
+            setBad(false)
+          }}
+        />
+        <button type="submit" className="btn solid" disabled={!text.trim()}>
+          Open
+        </button>
+      </div>
+      {bad && <p className="friends-error">That doesn't look like an invite link.</p>}
+    </form>
+  )
+}
+
+/** Opened in a browser on an iPhone or iPad, not from the Home Screen app. */
+const inIosBrowser = () =>
+  (/iPhone|iPad|iPod/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1)) &&
+  !matchMedia('(display-mode: standalone)').matches &&
+  !(navigator as { standalone?: boolean }).standalone
+
 type InviteState =
   | { kind: 'loading' }
   | { kind: 'ready'; inviterName: string }
@@ -346,6 +424,8 @@ export function AcceptInvite(props: { token: string; onDone: (friends: Friend[] 
   const [myName, setMyNameDraft] = useState(() => getUser().name)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
+  const [linkCopied, setLinkCopied] = useState(false)
+  const showAppHint = inIosBrowser()
 
   useEffect(() => {
     readInvite(props.token).then(
@@ -396,6 +476,21 @@ export function AcceptInvite(props: { token: string; onDone: (friends: Friend[] 
           <form onSubmit={accept}>
             <h2>{state.inviterName} invited you</h2>
             <p>Add each other as friends to compare daily times on Poly Speedrun.</p>
+            {showAppHint && (
+              <div className="app-hint">
+                <p>
+                  <b>Play from your Home Screen?</b> That app keeps its own friends list. Copy this link, then open the
+                  app and paste it under Friends. The link only works once.
+                </p>
+                <button
+                  type="button"
+                  className="btn ghost"
+                  onClick={async () => setLinkCopied(await copyText(`${location.origin}/?invite=${encodeURIComponent(props.token)}`))}
+                >
+                  {linkCopied ? 'Link copied ✓' : 'Copy link for the app'}
+                </button>
+              </div>
+            )}
             <label className="field">
               <span className="label">Their name</span>
               <input maxLength={MAX_NAME} value={theirName} onChange={(e) => setTheirName(e.target.value)} />

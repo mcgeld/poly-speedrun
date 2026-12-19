@@ -296,7 +296,6 @@ export default function App() {
     live.current.practiceSeed = seed
     loadRun('practice', seed, puzzle)
   }
-  const restartPractice = () => goPractice(practiceSeed)
 
   // iOS Safari ignores CSS for pinch-zoom; its proprietary gesture events can be cancelled.
   // Text selection (and with it the long-press magnifier) is blocked everywhere but inputs.
@@ -511,8 +510,8 @@ export default function App() {
         <div className="controls">
           {mode === 'practice' && (
             <>
-              <button className="btn ghost" onClick={restartPractice} title="Restart this seed (R)" aria-label="Restart">
-                ↻<span className="long"> Restart</span>
+              <button className="btn ghost" onClick={() => goPractice()} title="Start a run on a new random seed">
+                ↻ New seed
               </button>
               <span className="seed-group">
                 <button
@@ -787,6 +786,8 @@ export default function App() {
             setStatsOpen(false)
           }}
           onClose={closeFriends}
+          onRefresh={refreshFriends}
+          onInvite={(token) => setInviteToken(token)}
         />
       )}
 
