@@ -131,6 +131,44 @@ export function completedToday(stats: Stats, puzzleNumber: number): TodayResult 
     : null
 }
 
+/* ------------------------------------------------------------------ practice */
+
+const PRACTICE_KEY = 'polySpeedrunPractice_v1'
+
+/** Lifetime practice totals. Practice never touches the daily streak or PB. */
+export interface PracticeStats {
+  runsCompleted: number
+  bestMs: number | null
+  /** Sum of every completed run's time, for the average. */
+  totalMs: number
+}
+
+export function loadPracticeStats(): PracticeStats {
+  let r: Record<string, unknown> = {}
+  try {
+    const raw = JSON.parse(localStorage.getItem(PRACTICE_KEY) ?? 'null')
+    if (raw && typeof raw === 'object') r = raw
+  } catch {
+    /* malformed: start over */
+  }
+  return { runsCompleted: int(r.runsCompleted), bestMs: num(r.bestMs), totalMs: num(r.totalMs) ?? 0 }
+}
+
+/** Adds a completed practice run, saves it, and returns the new totals. */
+export function recordPractice(p: PracticeStats, totalMs: number): PracticeStats {
+  const next = {
+    runsCompleted: p.runsCompleted + 1,
+    bestMs: p.bestMs === null ? totalMs : Math.min(p.bestMs, totalMs),
+    totalMs: p.totalMs + totalMs,
+  }
+  try {
+    localStorage.setItem(PRACTICE_KEY, JSON.stringify(next))
+  } catch {
+    /* storage blocked: kept for this visit only */
+  }
+  return next
+}
+
 /** Records a completed daily run. Never overwrites a daily that was already completed. */
 export function recordDaily(stats: Stats, puzzleNumber: number, splitsMs: number[]): Stats {
   if (completedToday(stats, puzzleNumber)) return stats

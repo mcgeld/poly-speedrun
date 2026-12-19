@@ -51,7 +51,7 @@ export function FriendsPage(p: PageProps) {
   const waiting = p.friends.filter((f) => p.results[f.pid]?.puzzle !== p.puzzle).sort(byName)
 
   return (
-    <div className="friends-page" role="dialog" aria-label="Friends">
+    <section className="friends-page" aria-label="Friends">
       <div className="friends-inner">
         <div className="friends-top">
           <button className="btn ghost" onClick={p.onClose}>
@@ -167,7 +167,7 @@ export function FriendsPage(p: PageProps) {
 
         <InviteBox hasFriends={p.friends.length > 0} />
       </div>
-    </div>
+    </section>
   )
 }
 
@@ -322,7 +322,8 @@ function InviteBox({ hasFriends }: { hasFriends: boolean }) {
           Copy this invite and send it to one friend. The link works once and expires in 7 days.
         </p>
       )}
-      {(status === 'copied' || status === 'manual') && (
+      {/* The invite's text is only shown when it couldn't be copied, so it can be copied by hand. */}
+      {status === 'manual' && (
         <button className="link-text mono" onClick={() => copyText(link)} title="Copy again">
           {link}
         </button>
