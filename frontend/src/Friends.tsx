@@ -41,13 +41,22 @@ interface PageProps {
   onRemove: (pid: string) => void
   onPlay: () => void
   onClose: () => void
-  onRefresh: () => void
+  onRefresh: () => Promise<void>
   /** Opens the accept card for an invite pasted into the page. */
   onInvite: (token: string) => void
 }
 
 export function FriendsPage(p: PageProps) {
   const [editing, setEditing] = useState<string | null>(null)
+  // A tapped refresh fades the page out and back in, and lasts long enough to be seen even when
+  // the server answers at once.
+  const [refreshing, setRefreshing] = useState(false)
+  const refresh = async () => {
+    setRefreshing(true)
+    await Promise.all([p.onRefresh(), new Promise((r) => setTimeout(r, 700))])
+    setRefreshing(false)
+  }
+  const busy = refreshing || p.loading
   const standings = todayStandings(p.today, p.myStreak, p.friends, p.results, p.puzzle)
   const me = standings.find((r) => r.pid === null)
   const finished = p.sort === 'time' ? standings : [...standings].sort(byName)
@@ -55,7 +64,7 @@ export function FriendsPage(p: PageProps) {
 
   return (
     <section className="friends-page" aria-label="Friends">
-      <div className="friends-inner">
+      <div className={`friends-inner${refreshing ? ' refreshing' : ''}`} aria-busy={busy}>
         <div className="friends-top">
           <button className="btn ghost" onClick={p.onClose}>
             ← Back
@@ -64,11 +73,11 @@ export function FriendsPage(p: PageProps) {
           <div className="friends-top-end">
             <span className="label">{puzzleDateLabel(p.puzzle)}</span>
             <button
-              className={`btn ghost refresh${p.loading ? ' spinning' : ''}`}
-              onClick={p.onRefresh}
-              disabled={p.loading}
+              className={`btn ghost refresh${busy ? ' spinning' : ''}`}
+              onClick={refresh}
+              disabled={busy}
               title="Refresh"
-              aria-label={p.loading ? 'Refreshing' : 'Refresh friends'}
+              aria-label={busy ? 'Refreshing' : 'Refresh friends'}
             >
               <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true">
                 <path d="M20 12a8 8 0 1 1-2.34-5.66" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />

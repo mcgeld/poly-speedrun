@@ -865,6 +865,17 @@ input:focus-visible {
   gap: 1rem;
 }
 
+/* Everything under the header dips while a refresh runs, then comes back with the new data. */
+.friends-inner > :not(.friends-top) {
+  transition: opacity 0.35s ease;
+}
+
+.friends-inner.refreshing > :not(.friends-top) {
+  opacity: 0.3;
+  transition-duration: 0.2s;
+  pointer-events: none;
+}
+
 .friends-top {
   display: grid;
   grid-template-columns: 1fr auto 1fr;
